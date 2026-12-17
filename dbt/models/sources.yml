@@ -6,6 +6,11 @@ sources:
     tables:
       - name: current_orders
         description: Rows from every file that is current. All values are text.
+  - name: matching
+    schema: matching
+    tables:
+      - name: customer_orders
+        description: The result of the matching, one row per order.
   - name: intake
     schema: intake
     tables:

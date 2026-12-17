@@ -13,10 +13,15 @@ from openpyxl import load_workbook
 
 from hub.demo import write_demo_files
 from hub.intake import load, process_inbox
-from hub.tables import TablesError, build_tables
+from hub.tables import SALES, TablesError
+from hub.tables import build_tables as build
 
 TODAY = date(2026, 12, 8)
 NET = {"completed", "retained", "Såld", "Räddad", "OK"}
+
+
+def build_tables(hub):
+    return build(hub, SALES)
 
 
 @pytest.fixture
@@ -103,12 +108,6 @@ def test_contact_details_have_one_format(hub, query, demo_week):
         " OR last_name = upper(last_name) OR last_name <> trim(last_name)"
     )
     assert wrong == 0
-    # The same person has the same spelling in every source.
-    ((spellings,),) = query(
-        "SELECT max(n) FROM (SELECT count(DISTINCT (first_name, last_name)) AS n"
-        " FROM restricted.cleaned_orders WHERE phone IS NOT NULL GROUP BY phone) AS x"
-    )
-    assert spellings == 1
 
 
 def test_an_unknown_status_stops_the_build_and_keeps_the_last_good_tables(hub, query, send):

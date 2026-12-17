@@ -47,6 +47,7 @@ def _people() -> list[dict]:
         ascii_name = f"{first}.{last}".lower().translate(str.maketrans("åäö", "aao"))
         people.append(
             {
+                "index": index,
                 "number": number,
                 "first": first,
                 "last": last,
@@ -55,7 +56,39 @@ def _people() -> list[dict]:
                 "zip": f"{rng.randint(111, 199)} {rng.randint(10, 99)}",
             }
         )
+        if index % 10 == 1:  # families: same last name, phone and address
+            people[-1] |= {name: people[-2][name] for name in ("last", "phone", "zip")}
     return people
+
+
+def _as_written_by(source: str, person: dict) -> dict:
+    """Each system has its own version of some people, which makes the matching necessary."""
+    index = person["index"]
+    changes = {}
+    if source == "web":
+        if index % 10 == 4:  # a new phone number
+            changes["phone"] = f"07017406{65 + index % 35}"
+        if index % 9 == 2:  # a letter is missing
+            changes["last"] = person["last"][:2] + person["last"][3:]
+        if index % 6 == 1:  # a keyboard without å, ä and ö
+            for name in ("first", "last"):
+                changes[name] = person[name].translate(str.maketrans("åäöÅÄÖ", "aaoAAO"))
+    if source == "reception":
+        if index % 8 == 3:  # another address
+            changes["email"] = f"private{index}@example.com"
+        if index % 13 == 5:
+            changes["first"] = person["first"][0]
+    return person | changes
+
+
+def demo_truth(today: date) -> dict[str, str]:
+    """Which person is behind each order. Only the tests use this."""
+    return {
+        f"{source}-{order['id']}": order["number"]
+        for source, count in {"web": 24, "phone": 18, "reception": 20}.items()
+        for days_ago in range(1, 8)
+        for order in _orders(source, today - timedelta(days=days_ago), count)
+    }
 
 
 def _orders(source: str, day: date, count: int) -> list[dict]:
@@ -65,7 +98,7 @@ def _orders(source: str, day: date, count: int) -> list[dict]:
     for index, person in enumerate(rng.sample(_people(), count), start=1):
         plan = rng.choice(list(PLANS))
         orders.append(
-            person
+            _as_written_by(source, person)
             | {
                 "id": f"{source[0].upper()}{day:%y%m%d}{index:03d}",
                 "time": datetime(day.year, day.month, day.day, rng.randint(8, 20), index % 60),

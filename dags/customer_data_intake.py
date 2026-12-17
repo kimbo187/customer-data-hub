@@ -1,4 +1,4 @@
-"""Every 15 minutes: load new files, build the report tables, and report any problems."""
+"""Every 15 minutes: load new files, build the sales tables, match customers, report problems."""
 
 from datetime import datetime, timedelta
 
@@ -30,14 +30,28 @@ def customer_data_intake():
 
     # The tasks below use "all_done": one broken source must not stop the work for the others.
     @task(trigger_rule="all_done", **RETRY)
-    def build_report_tables() -> list[str]:
+    def build_sales_tables() -> list[str]:
         from hub.config import from_environment
-        from hub.tables import build_tables
+        from hub.tables import SALES, build_tables
 
-        warnings = build_tables(from_environment())
+        warnings = build_tables(from_environment(), SALES)
         for warning in warnings:
             print(f"WARNING {warning}")
         return warnings
+
+    @task(**RETRY)
+    def match_customers() -> dict[str, int]:
+        from hub.config import from_environment
+        from hub.customers import match_customers
+
+        return match_customers(from_environment())
+
+    @task(**RETRY)
+    def build_customer_tables() -> list[str]:
+        from hub.config import from_environment
+        from hub.tables import CUSTOMERS, build_tables
+
+        return build_tables(from_environment(), CUSTOMERS)
 
     # No retries: the alerts are reported once, so a second try would look like a success.
     @task(trigger_rule="all_done", retries=0)
@@ -66,8 +80,8 @@ def customer_data_intake():
         pass
 
     loaded = load_source.expand(source=SOURCES)
+    loaded >> build_sales_tables() >> match_customers() >> build_customer_tables()
     loaded >> [
-        build_report_tables(),
         report_problems(),
         delete_old_originals(),
         all_sources_loaded(),

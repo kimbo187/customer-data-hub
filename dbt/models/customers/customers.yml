@@ -1,0 +1,16 @@
+version: 2
+
+models:
+  - name: customer_orders
+    description: Links every order to one customer.
+    columns:
+      - name: order_key
+        data_tests: [unique, not_null]
+      - name: customer_id
+        data_tests: [not_null]
+
+  - name: customers
+    description: One row per customer, with sales from all sources together.
+    columns:
+      - name: customer_id
+        data_tests: [unique, not_null]

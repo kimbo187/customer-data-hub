@@ -1,4 +1,4 @@
-"""Command line: hub setup | demo | run | tables | status | replay | purge"""
+"""Command line: hub setup | demo | run | tables | review | decide | status | replay | purge"""
 
 import argparse
 import sys
@@ -6,10 +6,11 @@ import uuid
 
 from . import operations
 from .config import from_environment
+from .customers import decide, open_questions
 from .database import migrate
 from .demo import write_demo_files
 from .intake import NotAllowed, load, process_inbox
-from .tables import TablesError, build_tables
+from .tables import TablesError, build_everything
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -19,6 +20,12 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("demo", help="put a week of synthetic files in the inbox")
     commands.add_parser("run", help="process the inbox and look for missing files")
     commands.add_parser("tables", help="clean the loaded orders and build the report tables")
+    commands.add_parser("review", help="show pairs that may be the same customer")
+    answer = commands.add_parser("decide", help="answer one of the pairs from review")
+    answer.add_argument("order_a")
+    answer.add_argument("order_b")
+    answer.add_argument("answer", choices=["same", "different"])
+    answer.add_argument("--by", required=True, help="who decided")
     commands.add_parser("status", help="show all deliveries and open alerts")
     commands.add_parser("purge", help="delete originals older than the retention time")
     replay = commands.add_parser("replay", help="load a stored file again")
@@ -46,11 +53,22 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"ALERT {alert}")
         case "tables":
             try:
-                warnings = build_tables(hub)
+                matched, warnings = build_everything(hub)
             except TablesError as error:
                 print(f"Error: {error}", file=sys.stderr)
                 return 1
             print("\n".join(["All tables built and tested", *warnings]))
+            print(", ".join(f"{name}: {count}" for name, count in matched.items()))
+        case "review":
+            for a, details_a, b, details_b, probability, reason in open_questions(hub):
+                print(f"{probability:.0%}  {reason}\n  {a}: {details_a}\n  {b}: {details_b}")
+        case "decide":
+            try:
+                decide(hub, args.order_a, args.order_b, args.answer == "same", args.by)
+            except NotAllowed as error:
+                print(f"Error: {error}", file=sys.stderr)
+                return 1
+            print("Saved. It is used the next time the tables are built.")
         case "status":
             _print_status(*operations.overview(hub))
         case "purge":

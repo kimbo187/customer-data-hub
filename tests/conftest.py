@@ -23,7 +23,9 @@ def hub(tmp_path) -> Hub:
     """A hub with an empty database. The database name must end in _test, as it is wiped."""
     with psycopg.connect(DATABASE) as conn:
         assert conn.info.dbname.endswith("_test")
-        conn.execute("DROP SCHEMA IF EXISTS intake, staging, vault, restricted, analytics CASCADE")
+        conn.execute(
+            "DROP SCHEMA IF EXISTS intake, staging, vault, matching, restricted, analytics CASCADE"
+        )
         conn.execute("DROP TABLE IF EXISTS public.hub_migrations")
         migrate(conn)
     return Hub(

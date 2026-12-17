@@ -16,6 +16,13 @@ models:
       +materialized: table
       +grants:
         select: [hub_analyst]
+    # Built in a second step, after the matching.
+    customers:
+      +schema: analytics
+      +materialized: table
+      +tags: [customers]
+      +grants:
+        select: [hub_analyst]
 
 seeds:
   hub:

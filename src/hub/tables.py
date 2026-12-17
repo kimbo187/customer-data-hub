@@ -9,14 +9,26 @@ from pathlib import Path
 from psycopg.conninfo import conninfo_to_dict
 
 from .config import Hub
+from .customers import match_customers
 
 
 class TablesError(RuntimeError):
     """A model or a data test failed. The tables after it still have the last good version."""
 
 
-def build_tables(hub: Hub) -> list[str]:
-    """Build and test every model. Returns the warnings."""
+SALES = ["--exclude", "tag:customers", "--indirect-selection", "buildable"]
+CUSTOMERS = ["--select", "tag:customers"]
+
+
+def build_everything(hub: Hub) -> tuple[dict[str, int], list[str]]:
+    """Sales tables, matching and customer tables. A failed matching leaves the sales tables."""
+    warnings = build_tables(hub, SALES)
+    matched = match_customers(hub)
+    return matched, warnings + build_tables(hub, CUSTOMERS)
+
+
+def build_tables(hub: Hub, selection: list[str]) -> list[str]:
+    """Build and test the selected models. Returns the warnings."""
     database = conninfo_to_dict(hub.database_url)
     with tempfile.TemporaryDirectory() as work:
         environment = os.environ | {
@@ -31,7 +43,7 @@ def build_tables(hub: Hub) -> list[str]:
         folder = str(hub.dbt_folder)
         done = subprocess.run(
             [hub.dbt_command, "--no-use-colors", "build", "--project-dir", folder,
-             "--profiles-dir", folder],
+             "--profiles-dir", folder, *selection],
             env=environment,
             capture_output=True,
             text=True,

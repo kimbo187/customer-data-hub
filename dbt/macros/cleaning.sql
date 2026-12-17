@@ -42,8 +42,8 @@
 
 {# The same KPI definitions in every table. "Retained" is a customer who wanted to cancel
    but decided to stay. #}
-{% macro sales_kpis() %}
-    count(order_key) as orders,
+{% macro sales_kpis(table='orders') %}
+    count({{ table }}.order_key) as orders,
     count(*) filter (where status in ('sold', 'retained', 'cancelled')) as gross_sales,
     count(*) filter (where status = 'cancelled') as cancelled,
     count(*) filter (where status = 'rejected') as rejected,

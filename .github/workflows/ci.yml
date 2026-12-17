@@ -49,8 +49,8 @@ jobs:
               "SELECT count(*) FROM intake.alerts WHERE notified_at IS NOT NULL" || echo 0)
             echo "files: $count, reported alerts: $alerts"
             orders=$(docker compose exec -T postgres psql -U hub -tAc \
-              "SELECT count(*) FROM analytics.orders" 2>/dev/null || echo 0)
-            echo "orders in the report tables: $orders"
+              "SELECT sum(orders) FROM analytics.customers" 2>/dev/null || echo 0)
+            echo "orders with a customer: $orders"
             if [ "$count" = 22 ] && [ "$alerts" = 3 ] && [ "$orders" = 360 ]; then exit 0; fi
             sleep 10
           done
@@ -60,8 +60,12 @@ jobs:
           docker compose exec -T airflow hub status
           docker compose exec -T airflow hub tables
           docker compose exec -T postgres psql -U hub -c 'SELECT * FROM analytics.daily_sales ORDER BY 1, 2'
+          docker compose exec -T airflow hub review
           test "$(docker compose exec -T postgres psql -U hub -tAc \
             'SELECT count(*) FROM analytics.daily_sales WHERE NOT file_loaded')" = 3
+          # 60 people are behind the orders. A few may wait for a person to decide.
+          test "$(docker compose exec -T postgres psql -U hub -tAc \
+            'SELECT count(*) BETWEEN 60 AND 64 FROM analytics.customers')" = t
       - name: Show the logs
         if: failure()
         run: docker compose ps -a && docker compose logs --tail 150
