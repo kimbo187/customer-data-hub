@@ -111,7 +111,7 @@ $ docker compose exec airflow hub decide phone-P261211002 web-W261208019 same --
 
 The gain is mostly in precision. A wrong join mixes two people's data, which is worse than a customer who is counted twice. The last row assumes that every question is answered correctly.
 
-The rounds in the table were not used while the method was developed. The result still depends on my own assumptions about how often people move, misspell and share a phone (`NOISE` in [`benchmark.py`](src/hub/benchmark.py)). On real data it has to be measured again, with a sample checked by hand.
+The rounds in the table were not used while the method was developed. The result still depends on assumptions about how often people move, misspell and share a phone (`NOISE` in [`benchmark.py`](src/hub/benchmark.py)). On real data it has to be measured again, with a sample checked by hand.
 
 ## The faults in the demo week
 
@@ -164,7 +164,7 @@ GitHub Actions then starts the whole system with Docker and checks that the demo
 ## Limits
 
 - One computer and small files: a file is read into memory, with a limit of 50 MB.
-- The matching handled 23,000 contacts in 77 seconds on two cores, but the time grows faster than the data. For millions of customers I would use [Splink](https://github.com/moj-analytical-services/splink), which builds on the same theory. I wrote the method myself here to understand it.
+- The matching handled 23,000 contacts in 77 seconds on two cores, but the time grows faster than the data. For millions of customers, [Splink](https://github.com/moj-analytical-services/splink) is a better choice and builds on the same theory. Here the method is written out in one file, so that every step can be read.
 - Originals are deleted after 30 days, but orders in the database have no such limit yet.
 - The tables are rebuilt in full on every run. That is simple and fast enough here, but larger data would need incremental models.
 - Phone sales writes the whole name in one field. Without a comma, the last word is taken as the last name, so double last names are split wrongly.
