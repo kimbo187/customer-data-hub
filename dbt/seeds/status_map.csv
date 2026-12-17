@@ -1,0 +1,10 @@
+source,raw_status,status
+web,completed,sold
+web,cancelled,cancelled
+web,retained,retained
+phone,Såld,sold
+phone,Ånger,cancelled
+phone,Nekad,rejected
+phone,Räddad,retained
+reception,OK,sold
+reception,MAK,cancelled

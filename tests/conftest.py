@@ -14,6 +14,7 @@ from hub.storage import FolderStore
 
 DATABASE = os.environ.get("HUB_TEST_DATABASE_URL", "postgresql://postgres@localhost/hub_test")
 CONTRACTS = Path(__file__).parent.parent / "contracts"
+DBT = CONTRACTS.parent / "dbt"
 PROTECTOR = Protector("t" * 32, "e" * 32)
 
 
@@ -22,7 +23,7 @@ def hub(tmp_path) -> Hub:
     """A hub with an empty database. The database name must end in _test, as it is wiped."""
     with psycopg.connect(DATABASE) as conn:
         assert conn.info.dbname.endswith("_test")
-        conn.execute("DROP SCHEMA IF EXISTS intake, staging, vault CASCADE")
+        conn.execute("DROP SCHEMA IF EXISTS intake, staging, vault, restricted, analytics CASCADE")
         conn.execute("DROP TABLE IF EXISTS public.hub_migrations")
         migrate(conn)
     return Hub(
@@ -31,6 +32,8 @@ def hub(tmp_path) -> Hub:
         protector=PROTECTOR,
         contracts=load_contracts(CONTRACTS),
         inbox=tmp_path / "inbox",
+        dbt_folder=DBT,
+        dbt_command=os.environ.get("HUB_DBT_COMMAND", "dbt"),
     )
 
 

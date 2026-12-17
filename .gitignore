@@ -6,3 +6,6 @@ __pycache__/
 .env
 var/
 build/
+dbt/target/
+dbt/logs/
+dbt/.user.yml

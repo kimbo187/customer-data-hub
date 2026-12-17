@@ -21,6 +21,8 @@ class Hub:
     contracts: dict[str, Contract]
     inbox: Path
     retention_days: int = 30
+    dbt_folder: Path = Path("dbt")
+    dbt_command: str = "dbt"
 
     def connect(self) -> psycopg.Connection:
         return psycopg.connect(self.database_url)
@@ -46,4 +48,6 @@ def from_environment() -> Hub:
         contracts=load_contracts(env.get("HUB_CONTRACTS", "contracts")),
         inbox=Path(env.get("HUB_INBOX", "var/inbox")),
         retention_days=int(env.get("HUB_RETENTION_DAYS", "30")),
+        dbt_folder=Path(env.get("HUB_DBT_FOLDER", "dbt")),
+        dbt_command=env.get("HUB_DBT_COMMAND", "dbt"),
     )

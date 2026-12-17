@@ -16,7 +16,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest", "ruff", "moto[s3]"]
+dev = ["pytest", "ruff", "moto[s3]", "dbt-core==1.12.8", "dbt-postgres==1.11.0"]
 
 [project.scripts]
 hub = "hub.cli:main"

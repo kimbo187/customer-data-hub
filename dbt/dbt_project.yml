@@ -1,0 +1,25 @@
+name: hub
+version: "1.0"
+profile: hub
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  hub:
+    # Names, emails and phone numbers stay here. Only the next pipeline step may read it.
+    restricted:
+      +schema: restricted
+      +materialized: view
+    # Safe to open for reports: no contact details.
+    analytics:
+      +schema: analytics
+      +materialized: table
+      +grants:
+        select: [hub_analyst]
+
+seeds:
+  hub:
+    +schema: restricted
+
+on-run-end:
+  - "grant usage on schema analytics to hub_analyst"

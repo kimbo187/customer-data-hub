@@ -22,8 +22,8 @@ jobs:
     env:
       HUB_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost/hub_test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
           cache: pip
@@ -38,7 +38,7 @@ jobs:
     needs: test
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - run: docker compose up --build --detach
       - name: Wait for Airflow to process the demo week
         run: |
@@ -48,14 +48,20 @@ jobs:
             alerts=$(docker compose exec -T postgres psql -U hub -tAc \
               "SELECT count(*) FROM intake.alerts WHERE notified_at IS NOT NULL" || echo 0)
             echo "files: $count, reported alerts: $alerts"
-            if [ "$count" = 22 ] && [ "$alerts" = 3 ]; then exit 0; fi
+            orders=$(docker compose exec -T postgres psql -U hub -tAc \
+              "SELECT count(*) FROM analytics.orders" 2>/dev/null || echo 0)
+            echo "orders in the report tables: $orders"
+            if [ "$count" = 22 ] && [ "$alerts" = 3 ] && [ "$orders" = 360 ]; then exit 0; fi
             sleep 10
           done
           exit 1
       - name: Check the result
         run: |
           docker compose exec -T airflow hub status
-          test "$(docker compose exec -T postgres psql -U hub -tAc 'SELECT count(*) FROM staging.current_orders')" = 360
+          docker compose exec -T airflow hub tables
+          docker compose exec -T postgres psql -U hub -c 'SELECT * FROM analytics.daily_sales ORDER BY 1, 2'
+          test "$(docker compose exec -T postgres psql -U hub -tAc \
+            'SELECT count(*) FROM analytics.daily_sales WHERE NOT file_loaded')" = 3
       - name: Show the logs
         if: failure()
         run: docker compose ps -a && docker compose logs --tail 150

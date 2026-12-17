@@ -1,4 +1,4 @@
-"""Command line: hub setup | demo | run | status | replay | purge"""
+"""Command line: hub setup | demo | run | tables | status | replay | purge"""
 
 import argparse
 import sys
@@ -9,6 +9,7 @@ from .config import from_environment
 from .database import migrate
 from .demo import write_demo_files
 from .intake import NotAllowed, load, process_inbox
+from .tables import TablesError, build_tables
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -17,6 +18,7 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("setup", help="create the tables and the raw storage")
     commands.add_parser("demo", help="put a week of synthetic files in the inbox")
     commands.add_parser("run", help="process the inbox and look for missing files")
+    commands.add_parser("tables", help="clean the loaded orders and build the report tables")
     commands.add_parser("status", help="show all deliveries and open alerts")
     commands.add_parser("purge", help="delete originals older than the retention time")
     replay = commands.add_parser("replay", help="load a stored file again")
@@ -42,6 +44,13 @@ def main(argv: list[str] | None = None) -> int:
             operations.find_missing(hub)
             for alert in operations.take_new_alerts(hub):
                 print(f"ALERT {alert}")
+        case "tables":
+            try:
+                warnings = build_tables(hub)
+            except TablesError as error:
+                print(f"Error: {error}", file=sys.stderr)
+                return 1
+            print("\n".join(["All tables built and tested", *warnings]))
         case "status":
             _print_status(*operations.overview(hub))
         case "purge":

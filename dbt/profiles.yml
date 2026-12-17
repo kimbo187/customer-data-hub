@@ -1,0 +1,13 @@
+# Filled in by "hub tables", which takes everything from HUB_DATABASE_URL.
+hub:
+  target: hub
+  outputs:
+    hub:
+      type: postgres
+      host: "{{ env_var('HUB_DBT_HOST') }}"
+      port: "{{ env_var('HUB_DBT_PORT') | int }}"
+      user: "{{ env_var('HUB_DBT_USER') }}"
+      password: "{{ env_var('HUB_DBT_ENV_SECRET_PASSWORD', '') }}"
+      dbname: "{{ env_var('HUB_DBT_DATABASE') }}"
+      schema: analytics
+      threads: 2

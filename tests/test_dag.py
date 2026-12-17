@@ -19,4 +19,6 @@ def test_the_dag_covers_every_contract():
 
     assert set(module.SOURCES) == set(load_contracts(ROOT / "contracts"))
     dag = module.customer_data_intake()
-    assert dag.task_ids and dag.max_active_runs == 1
+    assert dag.max_active_runs == 1
+    # Without this task a failed load would be hidden by the tasks that always run.
+    assert dag.get_task("all_sources_loaded").trigger_rule == "all_success"

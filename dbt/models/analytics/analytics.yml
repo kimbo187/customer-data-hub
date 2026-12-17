@@ -1,0 +1,47 @@
+version: 2
+
+models:
+  - name: orders
+    description: One row per order, without contact details.
+    columns:
+      - name: order_key
+        data_tests: [unique, not_null]
+
+  - name: daily_sales
+    description: Sales per day and source. Days without a file are included and marked.
+    columns:
+      - name: gross_sales
+        description: Sold, retained and cancelled orders.
+      - name: net_sales
+        description: Sold and retained orders.
+      - name: revenue
+        description: Revenue from net sales.
+      - name: file_loaded
+        description: False when the file for the day is missing or rejected.
+
+  - name: daily_seller_sales
+    description: Sales per day and seller, for phone sales and the reception.
+
+unit_tests:
+  - name: a_day_without_a_file_is_marked
+    model: daily_sales
+    given:
+      - input: source('intake', 'file_status')
+        rows:
+          - {source: web, period: "2026-12-01", status: loaded}
+          - {source: web, period: "2026-12-02", status: rejected}
+          - {source: web, period: "2026-12-03", status: loaded}
+      - input: ref('orders')
+        rows:
+          - {order_key: a, source: web, sold_on: "2026-12-01", status: sold, price: 100}
+          - {order_key: b, source: web, sold_on: "2026-12-01", status: retained, price: 200}
+          - {order_key: c, source: web, sold_on: "2026-12-01", status: cancelled, price: 400}
+          - {order_key: d, source: web, sold_on: "2026-12-01", status: rejected, price: 800}
+    expect:
+      rows:
+        - {sold_on: "2026-12-01", orders: 4, gross_sales: 3, cancelled: 1, rejected: 1,
+           retained: 1, net_sales: 2, revenue: "300.00", file_loaded: true}
+        - {sold_on: "2026-12-02", orders: 0, gross_sales: 0, cancelled: 0, rejected: 0,
+           retained: 0, net_sales: 0, revenue: "0.00", file_loaded: false}
+        - {sold_on: "2026-12-03", orders: 0, gross_sales: 0, cancelled: 0, rejected: 0,
+           retained: 0, net_sales: 0, revenue: "0.00", file_loaded: true}

@@ -9,6 +9,8 @@ x-hub: &hub
     HUB_TOKEN_SECRET: ${HUB_TOKEN_SECRET:-demo-only-token-secret-do-not-use-in-production}
     HUB_ENCRYPTION_SECRET: ${HUB_ENCRYPTION_SECRET:-demo-only-encryption-secret-do-not-use-in-production}
     HUB_CONTRACTS: /opt/hub/contracts
+    HUB_DBT_FOLDER: /opt/hub/dbt
+    HUB_DBT_COMMAND: /opt/hub/dbt-env/bin/dbt
     HUB_INBOX: /inbox
     HUB_S3_BUCKET: raw-files
     HUB_S3_ENDPOINT: http://storage:8333

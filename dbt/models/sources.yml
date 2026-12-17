@@ -1,0 +1,13 @@
+version: 2
+
+sources:
+  - name: staging
+    schema: staging
+    tables:
+      - name: current_orders
+        description: Rows from every file that is current. All values are text.
+  - name: intake
+    schema: intake
+    tables:
+      - name: file_status
+        description: Every delivery and whether it was loaded.

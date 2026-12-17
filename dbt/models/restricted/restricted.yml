@@ -1,0 +1,124 @@
+version: 2
+
+models:
+  - name: clean_web_orders
+    description: Orders from the website, cleaned.
+  - name: clean_phone_orders
+    description: Orders from phone sales, cleaned.
+  - name: clean_reception_orders
+    description: Orders from the reception, cleaned.
+
+  # The tests sit here, before the analytics tables. When one fails, dbt does not touch the
+  # tables that reports use, so they keep the last good version.
+  - name: cleaned_orders
+    description: One row per order with its latest version. Contains contact details.
+    columns:
+      - name: order_key
+        data_tests: [unique, not_null]
+      - name: sold_on
+        data_tests: [not_null]
+      - name: status
+        description: Null means that the source uses a status that is not in status_map.csv.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [sold, cancelled, retained, rejected]}
+      - name: membership
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments: {values: [Bas, Plus, Premium, Student]}
+      - name: price
+        data_tests: [not_null]
+      - name: last_name
+        data_tests: [not_null]
+
+seeds:
+  - name: status_map
+    description: What each source calls the four statuses.
+    data_tests:
+      - unique:
+          name: status_map_has_no_duplicates
+          arguments: {column_name: "source || raw_status"}
+
+unit_tests:
+  - name: phone_numbers_get_one_format
+    model: clean_phone_orders
+    given:
+      - input: source('staging', 'current_orders')
+        rows:
+          - {row_number: 1, source: phone, phone: "070-174 06 05"}
+          - {row_number: 2, source: phone, phone: "+46 70 174 06 05"}
+          - {row_number: 3, source: phone, phone: "+46 (0)70-174 06 05"}
+          - {row_number: 4, source: phone, phone: "0046701740605"}
+          - {row_number: 5, source: phone, phone: "46701740605"}
+          - {row_number: 6, source: phone, phone: "701740605"}
+          - {row_number: 7, source: phone, phone: "08-465 004 00"}
+          - {row_number: 8, source: phone, phone: "+47 22 12 34 56"}
+          - {row_number: 9, source: phone, phone: "12345678"}
+          - {row_number: 10, source: phone, phone: null}
+    expect:
+      rows:
+        - {row_number: 1, phone: "+46701740605"}
+        - {row_number: 2, phone: "+46701740605"}
+        - {row_number: 3, phone: "+46701740605"}
+        - {row_number: 4, phone: "+46701740605"}
+        - {row_number: 5, phone: "+46701740605"}
+        - {row_number: 6, phone: "+46701740605"}
+        - {row_number: 7, phone: "+46846500400"}
+        - {row_number: 8, phone: "+4722123456"}
+        - {row_number: 9, phone: null}
+        - {row_number: 10, phone: null}
+
+  - name: full_names_are_split
+    model: clean_phone_orders
+    given:
+      - input: source('staging', 'current_orders')
+        rows:
+          - {row_number: 1, source: phone, full_name: "Åke Öberg"}
+          - {row_number: 2, source: phone, full_name: "  Öberg,  Åke "}
+          - {row_number: 3, source: phone, full_name: "anna karin ek"}
+          - {row_number: 4, source: phone, full_name: "Madonna"}
+    expect:
+      rows:
+        - {row_number: 1, first_name: "Åke", last_name: "Öberg"}
+        - {row_number: 2, first_name: "Åke", last_name: "Öberg"}
+        - {row_number: 3, first_name: "Anna Karin", last_name: "Ek"}
+        - {row_number: 4, first_name: null, last_name: "Madonna"}
+
+  - name: reception_values_are_converted
+    model: clean_reception_orders
+    given:
+      - input: source('staging', 'current_orders')
+        rows:
+          - {row_number: 1, source: reception, sold_on: "03/12/2026", price: "399,50",
+             membership: "PLUS", first_name: "ANNA-LENA", last_name: "ÅKESSON",
+             email: " ANNA@Example.com ", postal_code: "12345"}
+          - {row_number: 2, source: reception, sold_on: "31/01/2026", price: "0",
+             membership: "bas", first_name: "Ebba", last_name: "von Essen",
+             email: null, postal_code: "123 45"}
+    expect:
+      rows:
+        - {row_number: 1, sold_on: "2026-12-03", price: 399.50, membership: Plus,
+           first_name: "Anna-Lena", last_name: "Åkesson", email: "anna@example.com",
+           postal_code: "123 45"}
+        - {row_number: 2, sold_on: "2026-01-31", price: 0, membership: Bas,
+           first_name: "Ebba", last_name: "von Essen", email: null, postal_code: "123 45"}
+
+  - name: the_latest_version_of_an_order_counts
+    model: cleaned_orders
+    given:
+      - input: ref('clean_web_orders')
+        rows:
+          - {source: web, order_id: A, period: "2026-12-01", raw_status: completed}
+          - {source: web, order_id: A, period: "2026-12-04", raw_status: cancelled}
+      - input: ref('clean_phone_orders')
+        rows:
+          - {source: phone, order_id: A, period: "2026-12-01", raw_status: Såld}
+      - input: ref('clean_reception_orders')
+        rows: []
+      - input: ref('status_map')
+    expect:
+      rows:
+        - {order_key: web-A, status: cancelled}
+        - {order_key: phone-A, status: sold}

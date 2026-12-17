@@ -235,4 +235,4 @@ def test_the_whole_demo_week(hub, query):
     }
     find_missing(hub, datetime(2026, 12, 8, 9, tzinfo=UTC))
     assert len(take_new_alerts(hub)) == 3
-    assert query("SELECT count(*) FROM staging.current_orders") == [(360,)]
+    assert query("SELECT count(*) FROM staging.current_orders") == [(361,)]

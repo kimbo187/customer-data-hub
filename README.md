@@ -2,11 +2,11 @@
 
 [![CI](https://github.com/kimbo187/customer-data-hub/actions/workflows/ci.yml/badge.svg)](https://github.com/kimbo187/customer-data-hub/actions/workflows/ci.yml)
 
-An invented gym chain sells memberships on its website, by phone and in the reception. Each system sends its own kind of file, and files arrive twice, late, corrected or cut in half. This project receives them safely, so the data can be trusted before anyone starts working with it.
+An invented gym chain sells memberships on its website, by phone and in the reception. Each system sends its own kind of file, and files arrive twice, late, corrected or cut in half. This project receives them safely, cleans them and builds sales tables that can be trusted.
 
-**Built with:** Python, PostgreSQL, Airflow, S3-compatible storage, Docker and GitHub Actions.
+**Built with:** Python, PostgreSQL, dbt, Airflow, S3-compatible storage, Docker and GitHub Actions.
 
-![A run in Airflow: three sources loaded, and one task that reports the problems](docs/airflow.png)
+![A run in Airflow from the first version: three sources loaded, and one task that reports the problems](docs/airflow.png)
 
 ## Try it
 
@@ -20,6 +20,7 @@ Open http://localhost:8080 to follow the run in Airflow, and see what happened t
 
 ```bash
 docker compose exec airflow hub status
+docker compose exec postgres psql -U hub -c "SELECT * FROM analytics.daily_sales ORDER BY 1, 2"
 ```
 
 The run called `customer_data_intake` turns red the first time. That is intended: the demo week contains problems that someone needs to know about.
@@ -44,6 +45,33 @@ flowchart LR
 5. **Load to staging.** Values stay as text. Guessing types this early is how phone numbers lose their leading zero.
 6. **Reconcile.** The database refuses a loaded file where the counts do not add up.
 
+## From staging to reports
+
+dbt cleans the orders and builds the tables, with tests between the steps:
+
+```mermaid
+flowchart LR
+    S[staging.current_orders] --> W[clean_web_orders] & P[clean_phone_orders] & R[clean_reception_orders]
+    W & P & R --> C[cleaned_orders<br>latest version of each order]
+    C --> T{Tests pass?}
+    T -- yes --> O[analytics.orders] --> D[daily_sales] & E[daily_seller_sales]
+    T -- no --> K[Reports keep the<br>last good tables]
+```
+
+The same purchase looks different in each system. After cleaning, the formats agree:
+
+| | Website | Phone sales | Reception | After cleaning |
+|---|---|---|---|---|
+| Phone | `+46701740605` | `701740605` | `070-174 06 05` | `+46701740605` |
+| Name | `åke` + `Öberg` | `Öberg, Åke` | `ÅKE` + `ÖBERG` | `Åke` + `Öberg` |
+| Date | `2026-12-03T14:05:00` | `2026-12-03` | `03/12/2026` | `2026-12-03` |
+| Cancelled | `cancelled` | `Ånger` | `MAK` | `cancelled` |
+
+- **A lost file is not shown as zero sales.** `daily_sales` has a row for every day and source, and `file_loaded` says whether the number can be trusted.
+- **A cancellation can arrive days later.** The same order is then sent again, and the latest version counts.
+- **An unknown status stops the build.** It is not guessed. The reports keep the last good tables until [`status_map.csv`](dbt/seeds/status_map.csv) has been updated.
+- **A phone number that cannot be read becomes empty**, and the run gives a warning that points to the row.
+
 ## The faults in the demo week
 
 | Day | What goes wrong | What the hub does |
@@ -52,6 +80,7 @@ flowchart LR
 | 3 | The website sends the same file twice | Loads it once |
 | 4 | Phone sales sends a corrected file | Replaces the first version and keeps the history |
 | 5 | The reception file is cut off | Rejects it: 7 rows, when a normal day has about 20 |
+| 5 | Phone sales sends an order from day 2 again, now cancelled | Counts it once, as cancelled |
 | 6 | The website file never arrives | Opens an alert after the agreed time |
 | 7 | Phone sales renames `Mobil` to `Mobilnr` | Rejects it, and names the new column |
 
@@ -74,7 +103,8 @@ docker compose exec airflow hub replay FILE_ID --accept-volume
 - The token is made with a secret key, so the same person gets the same token from every source. The next step can match customers without seeing the number.
 - The numbers themselves are encrypted in a separate schema, `vault`.
 - Originals, and the content of rejected rows, are deleted after 30 days.
-- This is pseudonymisation, not anonymisation. Names, emails and phone numbers are still readable in staging, because the matching step needs them. With real data, access to that schema must be limited.
+- The role `hub_analyst` can read the `analytics` schema, which has no contact details, and nothing else.
+- This is pseudonymisation, not anonymisation. Names, emails and phone numbers are still readable in `staging` and `restricted`, because the matching step needs them.
 
 All people here are invented. Personal numbers come from [Skatteverket's list of test numbers](https://www.dataportal.se/datasets/6_67959), phone numbers from the range that PTS has reserved for fiction, and email addresses use `example.com`.
 
@@ -86,17 +116,20 @@ createdb hub_test
 pytest
 ```
 
-The tests run against a real PostgreSQL database. They cover each fault above, and also a crash in the middle of a load. GitHub Actions then starts the whole system with Docker and checks that the demo week gives exactly the expected result.
+The tests run against a real PostgreSQL database. They cover each fault above, and also a crash in the middle of a load. One test works out the sales directly from the original files, without using any code from the project, and compares the result with the dbt tables. dbt has unit tests of its own for the cleaning rules.
+
+GitHub Actions then starts the whole system with Docker and checks that the demo week gives exactly the expected result.
 
 ## Limits
 
 - One computer and small files: a file is read into memory, with a limit of 50 MB.
+- The tables are rebuilt in full on every run. That is simple and fast enough here, but larger data would need incremental models.
+- Phone sales writes the whole name in one field. Without a comma, the last word is taken as the last name, so double last names are split wrongly.
 - Alerts show up in Airflow and in the database. Sending them to email or Teams is not set up.
 - The default secrets in `docker-compose.yml` are public. See [`.env.example`](.env.example) before using anything else than the demo.
 
 ## Next steps
 
-1. Clean the values and build tables with dbt
-2. Find the same customer in different sources, and measure how often the match is right
-3. Suggest a new mapping when a source changes its columns
-4. A web app for uploads and decisions
+1. Find the same customer in different sources, and measure how often the match is right
+2. Suggest a new mapping when a source changes its columns
+3. A web app for uploads and decisions

@@ -163,6 +163,7 @@ def write_demo_files(inbox: Path, today: date | None = None) -> int:
     today = today or datetime.now(STOCKHOLM).date()
     days = [today - timedelta(days=n) for n in range(7, 0, -1)]
     files: list[tuple[str, str, bytes]] = []
+    phone_days = [_orders("phone", day, 18) for day in days]
 
     for number, day in enumerate(days, start=1):
         web = _orders("web", day, 24)
@@ -173,8 +174,11 @@ def write_demo_files(inbox: Path, today: date | None = None) -> int:
         if number == 3:  # the same file sent twice
             files.append(("web", f"web_{day} (1).json", web_file(web)))
 
-        phone = _orders("phone", day, 18)
+        phone = phone_days[number - 1]
         phone[2]["number"] = phone[2]["number"][:-1] + str((int(phone[2]["number"][-1]) + 1) % 10)
+        if number == 5:  # an order from day 2 is sent again, because the customer cancelled it
+            earlier = next(order for order in phone_days[1][3:] if order["outcome"] == "sold")
+            phone = [*phone, earlier | {"outcome": "cancelled"}]
         header = "Mobilnr" if number == 7 else "Mobil"  # a renamed column
         files.append(("phone", f"phone_{day}.xlsx", phone_file(phone, day, header)))
         if number == 4:  # a corrected file for the same day, with one order cancelled
