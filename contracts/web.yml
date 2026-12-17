@@ -1,0 +1,24 @@
+# Orders from the website: nested JSON, one file per day.
+source: web
+version: 1
+file:
+  pattern: 'web_(?P<period>\d{4}-\d{2}-\d{2})(_v\d+)?\.json'
+  format: json
+  records: orders
+delivery:
+  due_by: "06:00"            # Stockholm time, the day after the sales day
+volume:
+  min_rows: 1
+  min_share_of_usual: 0.5    # fewer rows than half of a normal day looks like a broken export
+  max_rejected_share: 0.2
+columns:
+  order_id:        {from: id, type: text, required: true}
+  sold_on:         {from: createdAt, type: date, format: "%Y-%m-%dT%H:%M:%S", required: true}
+  status:          {from: state, type: choice, choices: [completed, cancelled, retained], required: true}
+  membership:      {from: plan.name, type: text, required: true}
+  price:           {from: plan.price, type: decimal, required: true}
+  first_name:      {from: customer.firstName, type: text}
+  last_name:       {from: customer.lastName, type: text, required: true}
+  email:           {from: customer.email, type: email, required: true}
+  phone:           {from: customer.mobile, type: phone}
+  postal_code:     {from: customer.zip, type: text}

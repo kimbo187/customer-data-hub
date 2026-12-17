@@ -1,0 +1,78 @@
+# Everything on one computer, for trying the project. The default secrets below are public,
+# so they protect nothing. Set your own in a .env file before using real data.
+
+x-hub: &hub
+  build: .
+  image: customer-data-hub
+  environment: &hub-environment
+    HUB_DATABASE_URL: postgresql://hub:${POSTGRES_PASSWORD:-hub}@postgres/hub
+    HUB_TOKEN_SECRET: ${HUB_TOKEN_SECRET:-demo-only-token-secret-do-not-use-in-production}
+    HUB_ENCRYPTION_SECRET: ${HUB_ENCRYPTION_SECRET:-demo-only-encryption-secret-do-not-use-in-production}
+    HUB_CONTRACTS: /opt/hub/contracts
+    HUB_INBOX: /inbox
+    HUB_S3_BUCKET: raw-files
+    HUB_S3_ENDPOINT: http://storage:8333
+    AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-hub}
+    AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-hub-demo-secret}
+    AWS_DEFAULT_REGION: us-east-1
+  volumes:
+    - inbox:/inbox
+
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hub}
+      POSTGRES_DB: hub
+    volumes:
+      - database:/var/lib/postgresql/data
+      - ./docker/create-airflow-database.sql:/docker-entrypoint-initdb.d/airflow.sql:ro
+    ports: ["127.0.0.1:5433:5432"]
+    healthcheck:
+      test: pg_isready -U hub -d airflow -h 127.0.0.1
+      interval: 3s
+      retries: 20
+
+  # SeaweedFS speaks the same language as Amazon S3.
+  storage:
+    image: chrislusf/seaweedfs:4.22
+    command: server -s3 -dir=/data -ip.bind=0.0.0.0
+    environment:
+      AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-hub}
+      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-hub-demo-secret}
+    volumes:
+      - raw:/data
+    healthcheck:
+      test: wget -q -O /dev/null http://127.0.0.1:8333/status || exit 1
+      interval: 3s
+      retries: 40
+
+  # Creates the tables, the bucket and a week of synthetic files, then stops.
+  setup:
+    <<: *hub
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - hub setup && if [ -z "$$(ls -A /inbox)" ]; then hub demo; fi
+    depends_on:
+      postgres: {condition: service_healthy}
+      storage: {condition: service_healthy}
+
+  airflow:
+    <<: *hub
+    command: standalone
+    environment:
+      <<: *hub-environment
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://hub:${POSTGRES_PASSWORD:-hub}@postgres/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "false"
+      # No login, because the port is only open on this computer.
+      AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      setup: {condition: service_completed_successfully}
+
+volumes:
+  database:
+  raw:
+  inbox:

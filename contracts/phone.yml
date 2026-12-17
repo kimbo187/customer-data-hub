@@ -1,0 +1,23 @@
+# Orders from the phone sales system: an Excel export with title rows above the table.
+source: phone
+version: 1
+file:
+  pattern: 'phone_(?P<period>\d{4}-\d{2}-\d{2})(_v\d+)?\.xlsx'
+  format: xlsx
+  header_row: 4
+delivery:
+  due_by: "08:00"
+volume:
+  min_rows: 1
+  min_share_of_usual: 0.5
+  max_rejected_share: 0.2
+columns:
+  order_id:        {from: Ordernr, type: text, required: true}
+  sold_on:         {from: Säljdatum, type: date, format: "%Y-%m-%d", required: true}
+  status:          {from: Utfall, type: choice, choices: [Såld, Ånger, Nekad, Räddad], required: true}
+  membership:      {from: Produkt, type: text, required: true}
+  price:           {from: Pris, type: decimal, required: true}
+  full_name:       {from: Kund, type: text, required: true}
+  personal_number: {from: Personnr, type: personal_number, required: true}
+  phone:           {from: Mobil, type: phone, required: true}
+  seller:          {from: Säljare, type: text, required: true}

@@ -1,0 +1,27 @@
+# Orders from the reception desks: semicolon CSV from an old Windows program.
+source: reception
+version: 1
+file:
+  pattern: 'reception_(?P<period>\d{4}-\d{2}-\d{2})(_v\d+)?\.csv'
+  format: csv
+  delimiter: ";"
+  encoding: cp1252
+delivery:
+  due_by: "07:00"
+volume:
+  min_rows: 1
+  min_share_of_usual: 0.5
+  max_rejected_share: 0.2
+columns:
+  order_id:        {from: KVITTO, type: text, required: true}
+  sold_on:         {from: DATUM, type: date, format: "%d/%m/%Y", required: true}
+  status:          {from: STATUS, type: choice, choices: [OK, MAK], required: true}
+  membership:      {from: ABONNEMANG, type: text, required: true}
+  price:           {from: BELOPP, type: decimal, decimal_comma: true, required: true}
+  first_name:      {from: FNAMN, type: text, required: true}
+  last_name:       {from: ENAMN, type: text, required: true}
+  personal_number: {from: PNR, type: personal_number}
+  phone:           {from: TEL, type: phone}
+  email:           {from: EPOST, type: email}
+  postal_code:     {from: POSTNR, type: text}
+  seller:          {from: KASSA, type: text}

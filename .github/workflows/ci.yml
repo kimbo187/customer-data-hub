@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: hub_test
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 3s --health-retries 20
+    env:
+      HUB_TEST_DATABASE_URL: postgresql://postgres:postgres@localhost/hub_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - run: pip install -e ".[dev]"
+      - run: ruff check . && ruff format --check .
+      - run: pytest -q
+
+  # Starts everything the way a visitor would, and checks the result of the demo week.
+  whole-system:
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up --build --detach
+      - name: Wait for Airflow to process the demo week
+        run: |
+          for attempt in $(seq 60); do
+            count=$(docker compose exec -T postgres psql -U hub -tAc \
+              "SELECT count(*) FROM intake.files WHERE status <> 'received'" || echo 0)
+            alerts=$(docker compose exec -T postgres psql -U hub -tAc \
+              "SELECT count(*) FROM intake.alerts WHERE notified_at IS NOT NULL" || echo 0)
+            echo "files: $count, reported alerts: $alerts"
+            if [ "$count" = 22 ] && [ "$alerts" = 3 ]; then exit 0; fi
+            sleep 10
+          done
+          exit 1
+      - name: Check the result
+        run: |
+          docker compose exec -T airflow hub status
+          test "$(docker compose exec -T postgres psql -U hub -tAc 'SELECT count(*) FROM staging.current_orders')" = 360
+      - name: Show the logs
+        if: failure()
+        run: docker compose ps -a && docker compose logs --tail 150
